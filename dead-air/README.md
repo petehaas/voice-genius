@@ -49,6 +49,56 @@ A show lasts three minutes. Running it uses your LiveKit account's allowance.
 | `src/studio.py`, `src/studio.html` | The page you watch |
 | `src/rehearsal.py` | A scripted show with no AI |
 
+### The relay in code
+
+`src/agent.py` sets up the four runners from the article:
+
+```python
+session = AgentSession(
+    # The ears: speech to text.
+    stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
+    # The brain: decides what to say.
+    llm=inference.LLM(model="google/gemma-4-31b-it"),
+    # The voice: text to speech.
+    tts=inference.TTS(
+        model="fishaudio/s3-pro", voice="fa4c9eb3dccc4806b382b40d61c6b10a"
+    ),
+    turn_handling=TurnHandlingOptions(
+        # The referee: decides when you have finished your thought.
+        turn_detection=inference.TurnDetector(version="v1"),
+        # Run the relay one leg at a time so each leg is easy to see.
+        # Part 2 turns this head start back on.
+        preemptive_generation={"enabled": False},
+    ),
+)
+```
+
+- **Swap a runner** by changing its line. The others stay as they are.
+- **`preemptive_generation`** lets the brain start on an answer before the referee's
+  final call, much as people do. LiveKit has it on by default. It's off here so you can
+  watch one leg at a time.
+- **Voice activity detection** (VAD) runs alongside the relay. It's a small model that
+  keeps answering one question: is anybody talking?
+
+### Reading the reply times
+
+After each reply, the studio shows three bars:
+
+- **Deciding you're done** is the referee. By default, LiveKit waits
+  [at least half a second](https://docs.livekit.io/agents/logic/turns/tuning.md) here,
+  because cutting people off is worse than a short pause.
+- **Thinking of a reply** is the time until the model's first word.
+- **Finding a voice** is the time until the first sound.
+
+The last two stop at the *first* word and the *first* sound because the reply is
+streamed: the voice starts reading while the brain is still writing.
+
+An agent only learns that you stopped talking after it has heard some silence, so that
+news always arrives late. LiveKit also reports when your speech really ended, and the
+meter goes back and corrects the score from there.
+
+### Make it yours
+
 To change the game, edit `Rules` in `src/meter.py`. To change your co-host, edit the
 instructions in `src/agent.py`.
 
