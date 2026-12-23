@@ -1,0 +1,79 @@
+"""Runs the show: listens to the voice session, keeps score, updates the studio."""
+
+import asyncio
+import time
+from dataclasses import asdict
+
+from livekit.agents import (
+    AgentSession,
+    AgentStateChangedEvent,
+    ConversationItemAddedEvent,
+    UserStateChangedEvent,
+)
+from livekit.agents.llm import ChatMessage
+
+from meter import Meter
+from studio import Studio
+
+# What the LiveKit measurements mean, in the order they happen.
+LEGS = {
+    "end_of_turn_delay": "Deciding you're done",
+    "llm_node_ttft": "Thinking of a reply",
+    "tts_node_ttfb": "Finding a voice",
+}
+
+
+class Show:
+    def __init__(self, session: AgentSession, meter: Meter, studio: Studio) -> None:
+        self.meter = meter
+        self.studio = studio
+        self.legs: dict[str, float] = {}
+        self.reply_time: float | None = None
+        self._your_turn: dict[str, float] = {}
+
+        session.on("user_state_changed", self._on_host)
+        session.on("agent_state_changed", self._on_cohost)
+        session.on("conversation_item_added", self._on_message)
+
+    def _on_host(self, event: UserStateChangedEvent) -> None:
+        # speech_timestamp is when you really started or stopped, not when we noticed.
+        at = event.speech_timestamp or event.created_at
+        self.meter.talk("host", event.new_state == "speaking", at)
+
+    def _on_cohost(self, event: AgentStateChangedEvent) -> None:
+        if "speaking" in (event.new_state, event.old_state):
+            self.meter.talk("cohost", event.new_state == "speaking", event.created_at)
+
+    def _on_message(self, event: ConversationItemAddedEvent) -> None:
+        if not isinstance(event.item, ChatMessage):
+            return
+        if event.item.role == "user":
+            self._your_turn = dict(event.item.metrics)
+        elif event.item.role == "assistant" and "e2e_latency" in event.item.metrics:
+            measured = {**self._your_turn, **event.item.metrics}
+            self.reply_time = measured["e2e_latency"]
+            self.legs = {
+                label: measured[key] for key, label in LEGS.items() if key in measured
+            }
+            legs = " | ".join(f"{k}: {v:.2f}s" for k, v in self.legs.items())
+            print(f"  Reply took {self.reply_time:.2f}s  ({legs})", flush=True)
+
+    def state(self, now: float) -> dict:
+        return {
+            **asdict(self.meter.snapshot(now)),
+            "show_seconds": self.meter.rules.show_seconds,
+            "starting_listeners": self.meter.rules.starting_listeners,
+            "grace_seconds": self.meter.rules.grace_seconds,
+            "reply_time": self.reply_time,
+            "legs": self.legs,
+        }
+
+    async def run(self) -> dict:
+        """Go on air, and return the final state once the show is over."""
+        self.meter.start(time.time())
+        while True:
+            state = self.state(time.time())
+            await self.studio.show(state)
+            if state["finished"]:
+                return state
+            await asyncio.sleep(0.1)

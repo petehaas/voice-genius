@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dead Air</title>
+<style>
+  :root {
+    --night: #14211f; --panel: #1d2e2b; --line: #34504a;
+    --dial: #f3e3b8; --ink: #2a2115; --text: #e6ece4; --soft: #9db3aa;
+    --red: #e5482f; --amber: #f0a93a;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: var(--night); color: var(--text);
+    font: 16px/1.45 "Avenir Next", Avenir, "Segoe UI", sans-serif;
+  }
+  main { width: min(880px, 100%); }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  h1 { font: 700 34px/1 "Rockwell", "Roboto Slab", Georgia, serif; }
+  #sign {
+    padding: 10px 18px; border-radius: 6px; border: 2px solid var(--line);
+    font-weight: 700; color: var(--soft);
+  }
+  #sign.live { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 0 0 36px #e5482f88; }
+  .desk { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; }
+  .desk > * { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .dial { background: var(--dial); color: var(--ink); border: 0; transition: background .3s; }
+  .dial.quiet { background: #d9a86a; }
+  .dial svg { display: block; width: 100%; }
+  #needle { transform-origin: 200px 190px; transition: transform .25s ease-out; }
+  #count { font: 700 60px/1 "Rockwell", "Roboto Slab", Georgia, serif; font-variant-numeric: tabular-nums; text-align: center; }
+  .dial p { text-align: center; }
+  #status { font-size: 22px; font-weight: 600; min-height: 34px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  dt { color: var(--soft); }
+  dd { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  #relay { grid-column: 1 / -1; }
+  #relay h2 { font-size: 18px; margin-bottom: 12px; }
+  .leg { display: grid; grid-template-columns: 170px 1fr 60px; gap: 12px; align-items: center; margin-top: 8px; }
+  .leg i { display: block; height: 14px; border-radius: 3px; background: var(--amber); }
+  .leg b { text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) {
+    .desk { grid-template-columns: 1fr; }
+    .leg { grid-template-columns: 1fr 60px; }
+    .leg span { grid-column: 1 / -1; }
+  }
+</style>
+<main>
+  <header><h1>Dead Air</h1><div id="sign">Off air</div></header>
+  <div class="desk">
+    <section class="dial" id="dial">
+      <svg viewBox="0 0 400 206" aria-hidden="true">
+        <path d="M60 150 A150 150 0 0 1 340 150" fill="none" stroke="#2a2115" stroke-width="3"/>
+        <path d="M60 150 A150 150 0 0 1 116 71" fill="none" stroke="#e5482f" stroke-width="12"/>
+        <g id="needle"><path d="M197 190 L200 45 L203 190 Z" fill="#2a2115"/></g>
+        <circle cx="200" cy="190" r="12" fill="#2a2115"/>
+      </svg>
+      <div id="count">1000</div><p>people listening</p>
+    </section>
+    <section>
+      <p id="status" role="status">Waiting for the show to start</p>
+      <dl>
+        <dt>Time left</dt><dd id="left">3:00</dd>
+        <dt>Silence right now</dt><dd id="silence">0.0s</dd>
+        <dt>Longest silence</dt><dd id="longest">0.0s</dd>
+        <dt>Dead air left by you</dt><dd id="host">0.0s</dd>
+        <dt>Dead air left by your co-host</dt><dd id="cohost">0.0s</dd>
+      </dl>
+    </section>
+    <section id="relay">
+      <h2 id="reply">The co-host hasn't answered you yet</h2>
+      <div id="legs"></div>
+    </section>
+  </div>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const secs = n => n.toFixed(1) + "s";
+
+  function draw(s) {
+    if (s.listeners === undefined) return;
+    const live = !s.finished;
+    const quiet = live && s.silence > s.grace_seconds;
+    el("sign").textContent = live ? "On air" : "Off air";
+    el("sign").classList.toggle("live", live);
+    el("dial").classList.toggle("quiet", quiet);
+    el("count").textContent = s.listeners;
+    const share = Math.min(s.listeners / (s.starting_listeners * 1.4), 1);
+    el("needle").style.transform = `rotate(${-68 + share * 136}deg)`;
+
+    el("status").textContent =
+      !live ? (s.listeners ? "You made it to the end" : "Everyone switched off")
+      : s.talking.length === 2 ? "You're talking over each other"
+      : s.talking[0] === "host" ? "You're talking"
+      : s.talking[0] === "cohost" ? "Your co-host is talking"
+      : quiet ? (s.waiting_for === "host" ? "Dead air. Say something!" : "Dead air. Waiting on your co-host")
+      : "A natural pause";
+
+    const left = Math.max(0, Math.ceil(s.show_seconds - s.elapsed));
+    el("left").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    el("silence").textContent = secs(s.silence);
+    el("longest").textContent = secs(s.longest_silence);
+    el("host").textContent = secs(s.dead_air.host);
+    el("cohost").textContent = secs(s.dead_air.cohost);
+
+    if (s.reply_time !== null) {
+      el("reply").textContent = `Your co-host's last reply took ${s.reply_time.toFixed(2)}s`;
+      const longest = Math.max(...Object.values(s.legs), 0.01);
+      el("legs").replaceChildren(...Object.entries(s.legs).map(([name, time]) => {
+        const row = document.createElement("div");
+        row.className = "leg";
+        const label = document.createElement("span"), track = document.createElement("div");
+        const bar = document.createElement("i"), value = document.createElement("b");
+        label.textContent = name;
+        bar.style.width = `${(time / longest) * 100}%`;
+        value.textContent = time.toFixed(2) + "s";
+        track.append(bar);
+        row.append(label, track, value);
+        return row;
+      }));
+    }
+  }
+
+  function tuneIn() {
+    const socket = new WebSocket(`ws://${location.host}/live`);
+    socket.onmessage = message => draw(JSON.parse(message.data));
+    socket.onclose = () => setTimeout(tuneIn, 1000);
+  }
+  tuneIn();
+</script>
+</html>
