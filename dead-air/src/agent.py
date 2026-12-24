@@ -1,5 +1,6 @@
-"""Dead Air, part 3: a co-host with manners."""
+"""Dead Air, part 4: a co-host you can depend on."""
 
+import asyncio
 import logging
 import os
 import textwrap
@@ -10,12 +11,16 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     JobContext,
+    RunContext,
     TurnHandlingOptions,
     cli,
+    function_tool,
     inference,
+    llm,
 )
 
 import scorecard
+from jukebox import Jukebox, JukeboxJammed
 from meter import Meter
 from show import Show
 from studio import Studio
@@ -25,7 +30,9 @@ logger = logging.getLogger("dead-air")
 
 
 class CoHost(Agent):
-    def __init__(self) -> None:
+    def __init__(self, jukebox: Jukebox | None = None, patience: float = 6.0) -> None:
+        self.jukebox = jukebox or Jukebox()
+        self.patience = patience
         super().__init__(
             instructions=textwrap.dedent(
                 """\
@@ -47,9 +54,58 @@ class CoHost(Agent):
                 - Invent people and places. Never make claims about real ones.
                 - Never mention being an AI, a score, or a meter unless the host asks.
                   If they ask whether you are an AI, say yes.
+
+                Songs:
+                - Queue a song only when the host clearly asks for one. If you didn't
+                  catch the title, ask.
+                - Never say a song is queued unless the jukebox confirmed it.
+                - If someone needs real help with money, health, or safety, drop the
+                  act and tell them to talk to someone qualified.
                 """
             )
         )
+
+    @function_tool
+    async def queue_songs(self, ctx: RunContext, songs: list[str]) -> str:
+        """Put songs on the jukebox.
+
+        Args:
+            songs: Every song the host asked for, in order. If they changed their mind,
+                include only what they settled on.
+        """
+        # Don't leave dead air while the jukebox thinks.
+        async with ctx.with_filler(_hold_on(ctx), delay=1.0):
+            try:
+                queue = await asyncio.wait_for(self.jukebox.add(songs), self.patience)
+            except (TimeoutError, JukeboxJammed):
+                raise llm.ToolError(
+                    "The jukebox is jammed and nothing was queued. Say so plainly, "
+                    "and move the show along."
+                ) from None
+        return f"Confirmed. The queue is now: {', '.join(queue)}."
+
+
+def _hold_on(ctx: RunContext):
+    def say(_: int):
+        # Only a pipeline can read out an exact line.
+        if ctx.session.tts:
+            return ctx.session.say("Hang on, I'm feeding it quarters.")
+        return ctx.session.generate_reply(
+            instructions="Say in a few words that the jukebox is warming up.",
+            tool_choice="none",
+        )
+
+    return say
+
+
+def brain(trouble: str = "none") -> llm.FallbackAdapter:
+    """Two brains from different companies, so one can cover for the other."""
+    main = "dead-air/unplugged" if trouble == "brain" else "google/gemma-4-31b-it"
+    return llm.FallbackAdapter(
+        [inference.LLM(model=main), inference.LLM(model="openai/gpt-6-luna")],
+        # A slow brain is as bad as a broken one, so don't wait long for either.
+        first_token_timeout=2.5,
+    )
 
 
 # How Marlowe decides that you've finished, and what happens when you talk over it.
@@ -72,11 +128,11 @@ MANNERS = {
 }
 
 
-def pipeline(manners: str = "polite") -> AgentSession:
+def pipeline(manners: str = "polite", trouble: str = "none") -> AgentSession:
     """Four specialists in a relay: ears, referee, brain, and voice."""
     return AgentSession(
         stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
-        llm=inference.LLM(model="google/gemma-4-31b-it"),
+        llm=brain(trouble),
         tts=inference.TTS(
             model="fishaudio/s3-pro", voice="fa4c9eb3dccc4806b382b40d61c6b10a"
         ),
@@ -116,11 +172,14 @@ BUILDS = {
     "full-duplex": full_duplex,
 }
 
+# Things you can break on purpose, to hear what your listeners would hear.
+TROUBLE = {"none", "brain", "jukebox"}
 
-def setting(name: str, choices: dict, default: str) -> str:
+
+def setting(name: str, choices: dict | set, default: str) -> str:
     value = os.getenv(name, default)
     if value not in choices:
-        raise ValueError(f"{name} must be one of: {', '.join(choices)}")
+        raise ValueError(f"{name} must be one of: {', '.join(sorted(choices))}")
     return value
 
 
@@ -130,9 +189,10 @@ server = AgentServer()
 @server.rtc_session(agent_name="dead-air")
 async def go_live(ctx: JobContext) -> None:
     build = label = setting("DEAD_AIR_BUILD", BUILDS, "pipeline")
+    trouble = setting("DEAD_AIR_TROUBLE", TROUBLE, "none")
     if build == "pipeline":
         manners = setting("DEAD_AIR_MANNERS", MANNERS, "polite")
-        session = pipeline(manners)
+        session = pipeline(manners, trouble)
         label = f"{build}, {manners}"
     else:
         # These models decide for themselves when to talk and when to stop.
@@ -143,7 +203,8 @@ async def go_live(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(studio.close)
 
     show = Show(session, Meter(), studio, build)
-    await session.start(agent=CoHost(), room=ctx.room)
+    cohost = CoHost(Jukebox(jammed=trouble == "jukebox"))
+    await session.start(agent=cohost, room=ctx.room)
     await ctx.connect()
 
     # Wait for the opening line to be ready, so nobody is charged for warming up.

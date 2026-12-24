@@ -30,7 +30,7 @@ async def rehearse(studio: Studio) -> None:
     print("  Rehearsal starts in 5 seconds. Open the page now.", flush=True)
     await asyncio.sleep(5)
 
-    show = Show(SimpleNamespace(on=lambda *_: None), Meter(), studio)
+    show = Show(SimpleNamespace(on=lambda *_: None, llm=None), Meter(), studio)
     on_air = asyncio.create_task(show.run())
     await asyncio.sleep(0)
     while not on_air.done():

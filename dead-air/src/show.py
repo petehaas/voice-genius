@@ -11,7 +11,7 @@ from livekit.agents import (
     UserStateChangedEvent,
 )
 from livekit.agents.inference import OverlappingSpeechEvent
-from livekit.agents.llm import ChatMessage
+from livekit.agents.llm import AvailabilityChangedEvent, ChatMessage, FallbackAdapter
 
 from meter import Meter
 from studio import Studio
@@ -39,12 +39,15 @@ class Show:
         self.reply_times: list[float] = []
         self.stopped_for_you = 0
         self.kept_going = 0
+        self.on_backup = False
         self._your_turn: dict[str, float] = {}
 
         session.on("user_state_changed", self._on_host)
         session.on("agent_state_changed", self._on_cohost)
         session.on("conversation_item_added", self._on_message)
         session.on("overlapping_speech", self._on_overlap)
+        if isinstance(session.llm, FallbackAdapter):
+            session.llm.on("llm_availability_changed", self._on_brain)
 
     def _on_host(self, event: UserStateChangedEvent) -> None:
         # speech_timestamp is when you really started or stopped, not when we noticed.
@@ -83,6 +86,11 @@ class Show:
             self.kept_going += 1
             print("  You made a sound, and your co-host kept going", flush=True)
 
+    def _on_brain(self, event: AvailabilityChangedEvent) -> None:
+        self.on_backup = not event.available
+        status = "is back" if event.available else "failed, so the backup is on the air"
+        print(f"  Brain {event.llm.model} {status}", flush=True)
+
     def state(self, now: float) -> dict:
         return {
             **asdict(self.meter.snapshot(now)),
@@ -95,6 +103,7 @@ class Show:
             "legs": self.legs,
             "stopped_for_you": self.stopped_for_you,
             "kept_going": self.kept_going,
+            "on_backup": self.on_backup,
         }
 
     async def run(self) -> dict:

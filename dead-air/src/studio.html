@@ -24,6 +24,7 @@
   }
   #sign.live { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 0 0 36px #e5482f88; }
   .desk { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; }
+  #backup { margin: 0 16px 0 auto; color: var(--amber); font-weight: 600; }
   .desk > * { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
   .dial { background: var(--dial); color: var(--ink); border: 0; transition: background .3s; }
   .dial.quiet { background: #d9a86a; }
@@ -47,7 +48,7 @@
   }
 </style>
 <main>
-  <header><h1>Dead Air</h1><div id="sign">Off air</div></header>
+  <header><h1>Dead Air</h1><p id="backup" hidden>Running on the backup brain</p><div id="sign">Off air</div></header>
   <div class="desk">
     <section class="dial" id="dial">
       <svg viewBox="0 0 400 206" aria-hidden="true">
@@ -107,6 +108,7 @@
     el("cohost").textContent = secs(s.dead_air.cohost);
     el("stopped").textContent = s.stopped_for_you;
     el("kept").textContent = s.kept_going;
+    el("backup").hidden = !s.on_backup;
 
     if (s.reply_time !== null) {
       el("reply").textContent = `Your co-host's last reply took ${s.reply_time.toFixed(2)}s`;

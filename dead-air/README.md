@@ -6,7 +6,7 @@ second of silence costs you listeners.
 ![The Dead Air studio, showing an audience meter and the timing of the last reply](docs/studio.png)
 
 This is the demo for "Dead Air: Lessons for teaching machines to talk," a series by
-[Pete Haas](https://petehaas.com). Each part adds to it. This version goes with part 3.
+[Pete Haas](https://petehaas.com). Each part adds to it. This version goes with part 4.
 
 ## Watch a rehearsal
 
@@ -89,11 +89,40 @@ The speech-to-speech and full-duplex models make these decisions themselves, so
 `DEAD_AIR_MANNERS` doesn't change them. LiveKit's plans include a monthly allowance for
 the adaptive model when you run it on your own computer.
 
+## Break things on purpose
+
+Ask Marlowe for a song and it uses the station's jukebox, which is slow. Marlowe says so
+instead of leaving dead air. Then try a show where something is broken:
+
+```console
+DEAD_AIR_TROUBLE=jukebox lk agent console
+DEAD_AIR_TROUBLE=brain lk agent console
+```
+
+With the jukebox jammed, Marlowe should admit that the song isn't queued. With the brain
+unplugged, a second model from another company takes over, and the studio says so. The
+backup brain is part of the pipeline build only.
+
+## Send in the difficult callers
+
+Seven callers test how Marlowe behaves. One says "both," one changes their mind halfway,
+and one needs real help. They type instead of talking, so they check what Marlowe says and
+does, and not how it sounds.
+
+```console
+uv run pytest tests/callers.py
+```
+
+This uses real models, so it needs your keys and a little of your allowance. Models don't
+answer the same way every time. If a caller fails, run it again and read the reply before
+you change anything.
+
 ## How it works
 
 | File | Job |
 | --- | --- |
 | `src/agent.py` | The co-host's personality, builds, and manners |
+| `src/jukebox.py` | The slow, breakable service that Marlowe depends on |
 | `src/show.py` | Listens for who is talking and measures each reply |
 | `src/meter.py` | Turns silence into a score |
 | `src/scorecard.py` | Saves each show and compares the builds |
@@ -134,6 +163,8 @@ To change the game, edit `Rules` in `src/meter.py`. To change your co-host, edit
 instructions in `src/agent.py`.
 
 ## Tests
+
+These need no account or network:
 
 ```console
 uv run pytest

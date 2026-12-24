@@ -14,6 +14,7 @@ from studio import Studio
 class FakeSession:
     def __init__(self):
         self.handlers = {}
+        self.llm = None
 
     def on(self, name, handler):
         self.handlers[name] = handler
