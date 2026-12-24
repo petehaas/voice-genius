@@ -37,6 +37,9 @@ show how the meter works.
 
 5. Open http://localhost:8420 and keep talking.
 
+If a rehearsal is still running, the live show takes over its page. If you see a message
+that port 8420 is in use, another program has it. Close that program and try again.
+
 A show lasts three minutes. Running it uses your LiveKit account's allowance.
 
 ## How it works

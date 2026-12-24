@@ -26,9 +26,7 @@ SCRIPT = [
 ]
 
 
-async def main() -> None:
-    studio = Studio()
-    await studio.open()
+async def rehearse(studio: Studio) -> None:
     print("  Rehearsal starts in 5 seconds. Open the page now.", flush=True)
     await asyncio.sleep(5)
 
@@ -51,7 +49,20 @@ async def main() -> None:
             if on_air.done():
                 break
     await asyncio.sleep(60)
-    await studio.close()
+
+
+async def main() -> None:
+    studio = Studio()
+    await studio.open()
+    rehearsal = asyncio.create_task(rehearse(studio))
+    closed = asyncio.create_task(studio.closed.wait())
+    await asyncio.wait({rehearsal, closed}, return_when=asyncio.FIRST_COMPLETED)
+    if closed.done():
+        print("  Another show has taken over the studio. Rehearsal over.", flush=True)
+        rehearsal.cancel()
+    else:
+        await rehearsal
+        await studio.close()
 
 
 if __name__ == "__main__":
