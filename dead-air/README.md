@@ -87,9 +87,8 @@ session = AgentSession(
 
 After each reply, the studio shows three bars:
 
-- **Deciding you're done** is the referee. By default, LiveKit waits
-  [at least half a second](https://docs.livekit.io/agents/logic/turns/tuning.md) here,
-  because cutting people off is worse than a short pause.
+- **Deciding you're done** is the referee. With the turn detector used here, it waits at
+  least 0.3 seconds, because cutting people off is worse than a short pause.
 - **Thinking of a reply** is the time until the model's first word.
 - **Finding a voice** is the time until the first sound.
 
