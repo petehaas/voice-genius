@@ -1,4 +1,4 @@
-"""Dead Air, part 2: the same co-host, built two ways."""
+"""Dead Air, part 3: a co-host with manners."""
 
 import logging
 import os
@@ -52,7 +52,27 @@ class CoHost(Agent):
         )
 
 
-def pipeline() -> AgentSession:
+# How Marlowe decides that you've finished, and what happens when you talk over it.
+MANNERS = {
+    # Judges by silence alone, and stops for any sound you make.
+    "blunt": lambda: TurnHandlingOptions(
+        turn_detection="vad",
+        endpointing={"min_delay": 0.3, "max_delay": 0.3},
+        interruption={"mode": "vad", "resume_false_interruption": False},
+    ),
+    # Listens to how you said it before deciding.
+    "polite": lambda: TurnHandlingOptions(
+        # Tells a thinking pause from a finished thought.
+        turn_detection=inference.TurnDetector(version="v1"),
+        # Learns how long you tend to pause, and waits a little longer if you need it.
+        endpointing={"mode": "dynamic"},
+        # Tells "uh-huh" from "hold on", and carries on if it stopped for nothing.
+        interruption={"mode": "adaptive", "resume_false_interruption": True},
+    ),
+}
+
+
+def pipeline(manners: str = "polite") -> AgentSession:
     """Four specialists in a relay: ears, referee, brain, and voice."""
     return AgentSession(
         stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
@@ -61,11 +81,7 @@ def pipeline() -> AgentSession:
             model="fishaudio/s3-pro", voice="fa4c9eb3dccc4806b382b40d61c6b10a"
         ),
         vad=stopwatch(),
-        turn_handling=TurnHandlingOptions(
-            turn_detection=inference.TurnDetector(version="v1"),
-            # Let the brain start on an answer before the referee's final call.
-            preemptive_generation={"enabled": True},
-        ),
+        turn_handling=MANNERS[manners](),
     )
 
 
@@ -77,8 +93,16 @@ def speech_to_speech() -> AgentSession:
     )
 
 
+def full_duplex() -> AgentSession:
+    """One model that listens while it talks, and minds its own manners."""
+    return AgentSession(
+        llm=inference.DuplexModel(model="openai/gpt-live-1.1", voice="marin"),
+        vad=stopwatch(),
+    )
+
+
 def stopwatch() -> inference.VAD:
-    """Hears when you stop talking. Both builds must use the same one.
+    """Hears when you stop talking. Every build must use the same one.
 
     Without this, the speech-to-speech build is timed from the moment the model
     reports that you stopped, which is later than when you really did.
@@ -86,17 +110,33 @@ def stopwatch() -> inference.VAD:
     return inference.VAD(model="silero")
 
 
-BUILDS = {"pipeline": pipeline, "speech-to-speech": speech_to_speech}
+BUILDS = {
+    "pipeline": pipeline,
+    "speech-to-speech": speech_to_speech,
+    "full-duplex": full_duplex,
+}
+
+
+def setting(name: str, choices: dict, default: str) -> str:
+    value = os.getenv(name, default)
+    if value not in choices:
+        raise ValueError(f"{name} must be one of: {', '.join(choices)}")
+    return value
+
 
 server = AgentServer()
 
 
 @server.rtc_session(agent_name="dead-air")
 async def go_live(ctx: JobContext) -> None:
-    build = os.getenv("DEAD_AIR_BUILD", "pipeline")
-    if build not in BUILDS:
-        raise ValueError(f"DEAD_AIR_BUILD must be one of: {', '.join(BUILDS)}")
-    session = BUILDS[build]()
+    build = label = setting("DEAD_AIR_BUILD", BUILDS, "pipeline")
+    if build == "pipeline":
+        manners = setting("DEAD_AIR_MANNERS", MANNERS, "polite")
+        session = pipeline(manners)
+        label = f"{build}, {manners}"
+    else:
+        # These models decide for themselves when to talk and when to stop.
+        session = BUILDS[build]()
 
     studio = Studio()
     await studio.open()
@@ -113,7 +153,7 @@ async def go_live(ctx: JobContext) -> None:
     await opening.wait_for_playout()
 
     result = await show.run()
-    scorecard.save(build, result)
+    scorecard.save(label, result)
 
     if result["listeners"] > 0:
         ending = f"You made it to the end with {result['listeners']} listeners."

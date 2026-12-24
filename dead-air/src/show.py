@@ -10,6 +10,7 @@ from livekit.agents import (
     ConversationItemAddedEvent,
     UserStateChangedEvent,
 )
+from livekit.agents.inference import OverlappingSpeechEvent
 from livekit.agents.llm import ChatMessage
 
 from meter import Meter
@@ -36,11 +37,14 @@ class Show:
         self.studio = studio
         self.legs: dict[str, float] = {}
         self.reply_times: list[float] = []
+        self.stopped_for_you = 0
+        self.kept_going = 0
         self._your_turn: dict[str, float] = {}
 
         session.on("user_state_changed", self._on_host)
         session.on("agent_state_changed", self._on_cohost)
         session.on("conversation_item_added", self._on_message)
+        session.on("overlapping_speech", self._on_overlap)
 
     def _on_host(self, event: UserStateChangedEvent) -> None:
         # speech_timestamp is when you really started or stopped, not when we noticed.
@@ -56,7 +60,13 @@ class Show:
             return
         if event.item.role == "user":
             self._your_turn = dict(event.item.metrics)
-        elif event.item.role == "assistant" and "e2e_latency" in event.item.metrics:
+            return
+        if event.item.role != "assistant":
+            return
+        if event.item.interrupted:
+            self.stopped_for_you += 1
+            print("  You talked, and your co-host stopped", flush=True)
+        if "e2e_latency" in event.item.metrics:
             measured = {**self._your_turn, **event.item.metrics}
             self.reply_times.append(measured["e2e_latency"])
             # A speech-to-speech model does everything at once, so it has no legs.
@@ -66,6 +76,12 @@ class Show:
             }
             legs = " | ".join(f"{k}: {v:.2f}s" for k, v in self.legs.items())
             print(f"  Reply took {self.reply_times[-1]:.2f}s  {legs}", flush=True)
+
+    def _on_overlap(self, event: OverlappingSpeechEvent) -> None:
+        # If the co-host finished first, nobody knows what your sound meant.
+        if not event.is_interruption and not event.agent_ended:
+            self.kept_going += 1
+            print("  You made a sound, and your co-host kept going", flush=True)
 
     def state(self, now: float) -> dict:
         return {
@@ -77,6 +93,8 @@ class Show:
             "reply_time": self.reply_times[-1] if self.reply_times else None,
             "reply_times": self.reply_times,
             "legs": self.legs,
+            "stopped_for_you": self.stopped_for_you,
+            "kept_going": self.kept_going,
         }
 
     async def run(self) -> dict:

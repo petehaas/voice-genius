@@ -6,7 +6,7 @@ second of silence costs you listeners.
 ![The Dead Air studio, showing an audience meter and the timing of the last reply](docs/studio.png)
 
 This is the demo for "Dead Air: Lessons for teaching machines to talk," a series by
-[Pete Haas](https://petehaas.com). Each part adds to it. This version goes with part 2.
+[Pete Haas](https://petehaas.com). Each part adds to it. This version goes with part 3.
 
 ## Watch a rehearsal
 
@@ -42,43 +42,73 @@ that port 8420 is in use, another program has it. Close that program and try aga
 
 A show lasts three minutes. Running it uses your LiveKit account's allowance.
 
-## Compare two co-hosts
+## Compare co-hosts
 
-Marlowe comes in two builds. The pipeline uses separate models to hear, think, and
-speak. The speech-to-speech build uses one model for everything.
+Marlowe comes in three builds. The pipeline uses separate models to hear, think, and
+speak. The speech-to-speech build uses one model for everything. The full-duplex build
+uses one model that keeps listening while it talks.
 
 ```console
 DEAD_AIR_BUILD=pipeline lk agent console
 DEAD_AIR_BUILD=speech-to-speech lk agent console
+DEAD_AIR_BUILD=full-duplex lk agent console
 ```
 
-Read [the host script](docs/host-script.md) in both shows so the comparison is fair. Then
+Read [the host script](docs/host-script.md) in every show so the comparison is fair. Then
 see how they did:
 
 ```console
 uv run src/scorecard.py
 ```
 
+## Teach Marlowe some manners
+
+The pipeline has two sets of manners:
+
+```console
+DEAD_AIR_MANNERS=blunt lk agent console
+DEAD_AIR_MANNERS=polite lk agent console
+```
+
+The blunt Marlowe answers after a short silence and stops for any sound you make. The
+polite one, which is the default, listens for whether you've finished and whether you
+meant to cut in. Try [the manners script](docs/manners-script.md) with each. The studio
+counts how often Marlowe stopped for you, and how often it kept going through your
+"uh-huh." The blunt Marlowe can't tell the difference, so that second count stays at zero.
+
+The settings are in `MANNERS` in `src/agent.py`:
+
+| If your agent | Try |
+| --- | --- |
+| Cuts people off | Raise `min_delay` under `endpointing` |
+| Feels slow to answer | Lower `min_delay`, and keep `preemptive_generation` on |
+| Stops for every "uh-huh" | Set `mode` to `adaptive` under `interruption` |
+| Goes quiet after a cough | Set `resume_false_interruption` to `True` |
+
+The speech-to-speech and full-duplex models make these decisions themselves, so
+`DEAD_AIR_MANNERS` doesn't change them. LiveKit's plans include a monthly allowance for
+the adaptive model when you run it on your own computer.
+
 ## How it works
 
 | File | Job |
 | --- | --- |
-| `src/agent.py` | The co-host's personality and its two builds |
+| `src/agent.py` | The co-host's personality, builds, and manners |
 | `src/show.py` | Listens for who is talking and measures each reply |
 | `src/meter.py` | Turns silence into a score |
-| `src/scorecard.py` | Saves each show and compares the two builds |
+| `src/scorecard.py` | Saves each show and compares the builds |
 | `src/studio.py`, `src/studio.html` | The page you watch |
 | `src/rehearsal.py` | A scripted show with no AI |
 
 ### The relay in code
 
 `src/agent.py` has one function for each build: `pipeline()` sets up the four runners
-from part 1, and `speech_to_speech()` replaces them with one model.
+from part 1, while `speech_to_speech()` and `full_duplex()` replace them with one model.
 
 - **Swap a runner** in the pipeline by changing its line. The others stay as they are.
 - **`preemptive_generation`** lets the brain start on an answer before the referee's
   final call, much as people do. Part 1 turned it off so you could watch one leg at a
-  time. It's on again here, so both builds run their best race.
+  time. It's on again here, so every build runs its best race.
 - **Voice activity detection** (VAD) runs alongside the relay. It's a small model that
   keeps answering one question: is anybody talking?
 

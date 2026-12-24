@@ -1,6 +1,6 @@
 # The host script
 
-Read these lines in order when you compare the two builds, so both co-hosts get the
+Read these lines in order when you compare builds, so every co-host gets the
 same show. Answer whatever the co-host says before you move to the next line.
 
 1. Welcome back to Dead Air. How are you holding up tonight?

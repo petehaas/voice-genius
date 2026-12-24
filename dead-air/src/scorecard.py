@@ -1,4 +1,4 @@
-"""Keeps the result of every show, so you can compare the two builds.
+"""Keeps the result of every show, so you can compare the builds.
 
 Run `uv run src/scorecard.py` to print the comparison.
 """
@@ -39,7 +39,7 @@ def compare(path: Path = SHOWS) -> str:
             shows[row["build"]].append(row)
 
     lines = [
-        f"{'Build':<18}{'Shows':>6}{'Replies':>9}{'Typical':>9}{'Slowest':>9}"
+        f"{'Build':<20}{'Shows':>6}{'Replies':>9}{'Typical':>9}{'Slowest':>9}"
         f"{'Listeners':>11}"
     ]
     for build, rows in shows.items():
@@ -48,7 +48,7 @@ def compare(path: Path = SHOWS) -> str:
         slowest = f"{max(replies):.2f}s" if replies else "-"
         listeners = round(median(int(row["listeners"]) for row in rows))
         lines.append(
-            f"{build:<18}{len(rows):>6}{len(replies):>9}{typical:>9}{slowest:>9}"
+            f"{build:<20}{len(rows):>6}{len(replies):>9}{typical:>9}{slowest:>9}"
             f"{listeners:>11}"
         )
     return "\n".join(lines)

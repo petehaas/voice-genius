@@ -66,6 +66,8 @@
         <dt>Longest silence</dt><dd id="longest">0.0s</dd>
         <dt>Dead air left by you</dt><dd id="host">0.0s</dd>
         <dt>Dead air left by your co-host</dt><dd id="cohost">0.0s</dd>
+        <dt>Your co-host stopped for you</dt><dd id="stopped">0</dd>
+        <dt>Kept going through your "uh-huh"</dt><dd id="kept">0</dd>
       </dl>
     </section>
     <section id="relay">
@@ -103,10 +105,12 @@
     el("longest").textContent = secs(s.longest_silence);
     el("host").textContent = secs(s.dead_air.host);
     el("cohost").textContent = secs(s.dead_air.cohost);
+    el("stopped").textContent = s.stopped_for_you;
+    el("kept").textContent = s.kept_going;
 
     if (s.reply_time !== null) {
       el("reply").textContent = `Your co-host's last reply took ${s.reply_time.toFixed(2)}s`;
-      if (s.build === "speech-to-speech") {
+      if (s.build !== "pipeline") {
         el("legs").textContent = "One model hears, thinks, and speaks, so there are no legs to time.";
         return;
       }
