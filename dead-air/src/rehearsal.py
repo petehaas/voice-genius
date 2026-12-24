@@ -39,7 +39,7 @@ async def rehearse(studio: Studio) -> None:
             await asyncio.sleep(seconds)
             show.meter.talk(who, False, time.time())
             if who == "host":
-                show.reply_time = silence
+                show.reply_times.append(silence)
                 shares = (0.45, 0.33, 0.22)
                 show.legs = {
                     label: silence * share

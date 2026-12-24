@@ -1,6 +1,6 @@
 [project]
 name = "dead-air"
-version = "0.1.0"
+version = "0.2.0"
 description = "A live radio show with an AI co-host, where silence costs you listeners."
 readme = "README.md"
 requires-python = ">=3.11, <3.15"

@@ -5,8 +5,8 @@ second of silence costs you listeners.
 
 ![The Dead Air studio, showing an audience meter and the timing of the last reply](docs/studio.png)
 
-This is the demo for part 1 of "Dead Air: Lessons for teaching machines to talk," a
-series by [Pete Haas](https://petehaas.com). Each part adds to it.
+This is the demo for "Dead Air: Lessons for teaching machines to talk," a series by
+[Pete Haas](https://petehaas.com). Each part adds to it. This version goes with part 2.
 
 ## Watch a rehearsal
 
@@ -42,44 +42,43 @@ that port 8420 is in use, another program has it. Close that program and try aga
 
 A show lasts three minutes. Running it uses your LiveKit account's allowance.
 
+## Compare two co-hosts
+
+Marlowe comes in two builds. The pipeline uses separate models to hear, think, and
+speak. The speech-to-speech build uses one model for everything.
+
+```console
+DEAD_AIR_BUILD=pipeline lk agent console
+DEAD_AIR_BUILD=speech-to-speech lk agent console
+```
+
+Read [the host script](docs/host-script.md) in both shows so the comparison is fair. Then
+see how they did:
+
+```console
+uv run src/scorecard.py
+```
+
 ## How it works
 
 | File | Job |
 | --- | --- |
-| `src/agent.py` | The co-host: its ears, brain, voice, and personality |
+| `src/agent.py` | The co-host's personality and its two builds |
 | `src/show.py` | Listens for who is talking and measures each reply |
 | `src/meter.py` | Turns silence into a score |
+| `src/scorecard.py` | Saves each show and compares the two builds |
 | `src/studio.py`, `src/studio.html` | The page you watch |
 | `src/rehearsal.py` | A scripted show with no AI |
 
 ### The relay in code
 
-`src/agent.py` sets up the four runners from the article:
+`src/agent.py` has one function for each build: `pipeline()` sets up the four runners
+from part 1, and `speech_to_speech()` replaces them with one model.
 
-```python
-session = AgentSession(
-    # The ears: speech to text.
-    stt=inference.STT(model="assemblyai/assemblyai-stt-3-7-realtime-agent"),
-    # The brain: decides what to say.
-    llm=inference.LLM(model="google/gemma-4-31b-it"),
-    # The voice: text to speech.
-    tts=inference.TTS(
-        model="fishaudio/s3-pro", voice="fa4c9eb3dccc4806b382b40d61c6b10a"
-    ),
-    turn_handling=TurnHandlingOptions(
-        # The referee: decides when you have finished your thought.
-        turn_detection=inference.TurnDetector(version="v1"),
-        # Run the relay one leg at a time so each leg is easy to see.
-        # Part 2 turns this head start back on.
-        preemptive_generation={"enabled": False},
-    ),
-)
-```
-
-- **Swap a runner** by changing its line. The others stay as they are.
+- **Swap a runner** in the pipeline by changing its line. The others stay as they are.
 - **`preemptive_generation`** lets the brain start on an answer before the referee's
-  final call, much as people do. LiveKit has it on by default. It's off here so you can
-  watch one leg at a time.
+  final call, much as people do. Part 1 turned it off so you could watch one leg at a
+  time. It's on again here, so both builds run their best race.
 - **Voice activity detection** (VAD) runs alongside the relay. It's a small model that
   keeps answering one question: is anybody talking?
 

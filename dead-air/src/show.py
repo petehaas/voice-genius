@@ -24,11 +24,18 @@ LEGS = {
 
 
 class Show:
-    def __init__(self, session: AgentSession, meter: Meter, studio: Studio) -> None:
+    def __init__(
+        self,
+        session: AgentSession,
+        meter: Meter,
+        studio: Studio,
+        build: str = "pipeline",
+    ) -> None:
+        self.build = build
         self.meter = meter
         self.studio = studio
         self.legs: dict[str, float] = {}
-        self.reply_time: float | None = None
+        self.reply_times: list[float] = []
         self._your_turn: dict[str, float] = {}
 
         session.on("user_state_changed", self._on_host)
@@ -51,12 +58,14 @@ class Show:
             self._your_turn = dict(event.item.metrics)
         elif event.item.role == "assistant" and "e2e_latency" in event.item.metrics:
             measured = {**self._your_turn, **event.item.metrics}
-            self.reply_time = measured["e2e_latency"]
+            self.reply_times.append(measured["e2e_latency"])
+            # A speech-to-speech model does everything at once, so it has no legs.
+            relay = LEGS if self.build == "pipeline" else {}
             self.legs = {
-                label: measured[key] for key, label in LEGS.items() if key in measured
+                label: measured[key] for key, label in relay.items() if key in measured
             }
             legs = " | ".join(f"{k}: {v:.2f}s" for k, v in self.legs.items())
-            print(f"  Reply took {self.reply_time:.2f}s  ({legs})", flush=True)
+            print(f"  Reply took {self.reply_times[-1]:.2f}s  {legs}", flush=True)
 
     def state(self, now: float) -> dict:
         return {
@@ -64,7 +73,9 @@ class Show:
             "show_seconds": self.meter.rules.show_seconds,
             "starting_listeners": self.meter.rules.starting_listeners,
             "grace_seconds": self.meter.rules.grace_seconds,
-            "reply_time": self.reply_time,
+            "build": self.build,
+            "reply_time": self.reply_times[-1] if self.reply_times else None,
+            "reply_times": self.reply_times,
             "legs": self.legs,
         }
 

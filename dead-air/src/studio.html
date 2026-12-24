@@ -106,6 +106,10 @@
 
     if (s.reply_time !== null) {
       el("reply").textContent = `Your co-host's last reply took ${s.reply_time.toFixed(2)}s`;
+      if (s.build === "speech-to-speech") {
+        el("legs").textContent = "One model hears, thinks, and speaks, so there are no legs to time.";
+        return;
+      }
       const longest = Math.max(...Object.values(s.legs), 0.01);
       el("legs").replaceChildren(...Object.entries(s.legs).map(([name, time]) => {
         const row = document.createElement("div");
